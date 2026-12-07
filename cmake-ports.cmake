@@ -249,6 +249,7 @@ function(declare_port specifier result)
     DEPENDS
     PATCHES
     WRAPS
+    OVERLAY
     ENV
   )
 
@@ -296,6 +297,10 @@ function(declare_port specifier result)
 
   list(JOIN ARGV_WRAPS "$<SEMICOLON>" wraps)
 
+  list(TRANSFORM ARGV_OVERLAY PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
+
+  list(JOIN ARGV_OVERLAY "$<SEMICOLON>" overlay)
+
   set(env ${ARGV_ENV})
 
   if(ARGV_MESON)
@@ -330,9 +335,20 @@ function(declare_port specifier result)
     ExternalProject_Add_Step(
       ${target}
       wraps
-      COMMAND ${CMAKE_COMMAND} -DWRAPS=${wraps} "-DDESTINATION=${prefix}/src/${target}/subprojects" -P "${ports_module_dir}/wrap.cmake"
-      DEPENDEES patch
+      COMMAND ${CMAKE_COMMAND} -DFILES=${wraps} "-DDESTINATION=${prefix}/src/${target}/subprojects" -P "${ports_module_dir}/copy.cmake"
+      DEPENDEES patch_disconnected
       DEPENDERS configure
+    )
+  endif()
+
+  if(ARGV_OVERLAY)
+    ExternalProject_Add_Step(
+      ${target}
+      overlay
+      COMMAND ${CMAKE_COMMAND} -DFILES=${overlay} "-DDESTINATION=${prefix}/src/${target}" -P "${ports_module_dir}/copy.cmake"
+      DEPENDEES patch_disconnected
+      DEPENDERS configure
+      DEPENDS ${ARGV_OVERLAY}
     )
   endif()
 
