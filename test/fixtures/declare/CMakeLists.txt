@@ -1,5 +1,6 @@
-# Declares two git-backed ports so the generated clone scripts can be compared:
-# one that opts out of submodules and one that leaves the default alone.
+# Declares git-backed ports so the generated clone scripts and steps can be
+# compared: one that opts out of submodules, one that leaves the default alone,
+# one that overlays a file onto its source, and one that adds a Meson wrap.
 #
 # Only configured, never built, so nothing is ever fetched.
 
@@ -20,4 +21,18 @@ declare_port(
   "github:example/with-submodules#main"
   with_submodules
   CMAKE
+)
+
+declare_port(
+  "github:example/with-overlay#main"
+  with_overlay
+  CMAKE
+  OVERLAY overlay.txt
+)
+
+declare_port(
+  "github:example/with-wrap#main"
+  with_wrap
+  CMAKE
+  WRAPS overlay.txt
 )

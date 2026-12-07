@@ -48,4 +48,48 @@ foreach(script IN LISTS clone_scripts)
   endif()
 endforeach()
 
+file(GLOB_RECURSE makefiles "${build}/CMakeFiles/*/build.make")
+
+set(rules)
+
+foreach(makefile IN LISTS makefiles)
+  file(READ "${makefile}" contents)
+
+  string(APPEND rules "${contents}")
+endforeach()
+
+# Steps that copy files into the source must follow the patch step that
+# configure itself follows. The connected patch step depends on the update step,
+# which always runs, so depending on it would rebuild the port every time.
+set(ports overlay wrap)
+set(steps overlay wraps)
+
+foreach(port step IN ZIP_LISTS ports steps)
+  set(stamp "github\\+example\\+with-${port}-stamp/github\\+example\\+with-${port}")
+
+  if(NOT rules MATCHES "${stamp}-${step}: [^\n]*${stamp}-patch_disconnected\n")
+    message(SEND_ERROR "${step}\n  expected the ${step} step to depend on the disconnected patch step")
+  endif()
+
+  if(rules MATCHES "${stamp}-${step}: [^\n]*${stamp}-patch\n")
+    message(SEND_ERROR "${step}\n  expected the ${step} step not to depend on the connected patch step")
+  endif()
+endforeach()
+
+# OVERLAY copies its files into the root of the fetched source between the
+# patch and configure steps, and runs again when one of them changes.
+set(stamp "github\\+example\\+with-overlay-stamp/github\\+example\\+with-overlay")
+
+if(NOT rules MATCHES "${stamp}-overlay: [^\n]*/fixtures/declare/overlay\\.txt")
+  message(SEND_ERROR "OVERLAY\n  expected the overlay step to depend on overlay.txt")
+endif()
+
+if(NOT rules MATCHES "-DFILES=[^\n]*/overlay\\.txt -DDESTINATION=[^\n]*/src/github\\+example\\+with-overlay -P [^\n]*/copy\\.cmake")
+  message(SEND_ERROR "OVERLAY\n  expected the overlay step to copy overlay.txt into the source")
+endif()
+
+if(NOT rules MATCHES "${stamp}-configure: [^\n]*${stamp}-overlay")
+  message(SEND_ERROR "OVERLAY\n  expected the configure step to depend on the overlay step")
+endif()
+
 message(STATUS "declare: ok")

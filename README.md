@@ -12,7 +12,7 @@ find_package(cmake-ports REQUIRED PATHS node_modules/cmake-ports)
 
 ## API
 
-#### `declare_port(<specifier> <result> [CMAKE | MESON | AUTOTOOLS | ZIG] [ENTRYPOINT <script>] [SUBMODULES <ON|OFF>] [ARGS <arg...>] [BYPRODUCTS <path...>] [DEPENDS <target...>] [PATCHES <path...>] [WRAPS <path...>] [ENV <key=value...>])`
+#### `declare_port(<specifier> <result> [CMAKE | MESON | AUTOTOOLS | ZIG] [ENTRYPOINT <script>] [SUBMODULES <ON|OFF>] [ARGS <arg...>] [BYPRODUCTS <path...>] [DEPENDS <target...>] [PATCHES <path...>] [WRAPS <path...>] [OVERLAY <path...>] [ENV <key=value...>])`
 
 Declare a port that fetches, builds, and installs an external project into a private prefix. A port is realized as an [`ExternalProject`](https://cmake.org/cmake/help/latest/module/ExternalProject.html) target named after the resolved package.
 
@@ -47,6 +47,7 @@ The remaining options are:
 - `DEPENDS <target...>` lists other targets, such as ports declared for dependencies, that must be built first.
 - `PATCHES <path...>` lists patch files, relative to the port, applied to the source before it is configured. Patches are applied with `git apply` and are tolerated if already applied.
 - `WRAPS <path...>` lists [Meson wrap files](https://mesonbuild.com/Wrap-dependency-system-manual.html), relative to the port, copied into the `subprojects/` directory of the fetched source before it is configured. This lets a Meson port build its dependencies from source as subprojects without having to patch them in. Pair it with `--wrap-mode=forcefallback` (or `--force-fallback-for=<name...>`) in `ARGS` to force the wraps to be used in place of any system packages.
+- `OVERLAY <path...>` lists files, relative to the port, copied into the root of the fetched source after it is patched and before it is configured. This lets a port add files that the source lacks, such as a `CMakeLists.txt` for a project that has no CMake build of its own. The port is configured again when an overlay file changes.
 - `ENV <key=value...>` sets environment variables for the configure, build, and install steps.
 
 #### `find_port(<name> [FEATURES <feature...>])`
