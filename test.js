@@ -45,6 +45,20 @@ fixture('wraps', async (t, f) => {
   )
 })
 
+fixture('immediate', { build: false }, async (t, f) => {
+  t.is(f.readBuild('configured.txt'), 'hello', 'builds the port while the project is configured')
+
+  const configured = f.ran('dep', 'configure')
+
+  await f.regenerate()
+
+  t.is(
+    f.ran('dep', 'configure'),
+    configured,
+    'does not configure the port again when nothing changed'
+  )
+})
+
 // Every offline specifier leaves out submodules, so this fixture declares ports
 // that can't be fetched and is only configured. What the ports would clone is
 // read from the clone scripts ExternalProject generates for them.

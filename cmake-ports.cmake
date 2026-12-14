@@ -236,6 +236,7 @@ function(declare_port specifier result)
     MESON
     AUTOTOOLS
     ZIG
+    IMMEDIATE
   )
 
   set(one_value_keywords
@@ -277,7 +278,17 @@ function(declare_port specifier result)
     list(APPEND args GIT_CONFIG submodule.active=none)
   endif()
 
-  set(prefix "${CMAKE_CURRENT_BINARY_DIR}/_ports/${target}")
+  # The project of an IMMEDIATE port declares it on behalf of the project that
+  # called declare_port(), so it resolves paths as that project would.
+  if(DEFINED ports_binary_dir)
+    set(binary_dir "${ports_binary_dir}")
+    set(list_dir "${ports_list_dir}")
+  else()
+    set(binary_dir "${CMAKE_CURRENT_BINARY_DIR}")
+    set(list_dir "${CMAKE_CURRENT_LIST_DIR}")
+  endif()
+
+  set(prefix "${binary_dir}/_ports/${target}")
 
   set(${result} ${target} PARENT_SCOPE)
 
@@ -287,17 +298,23 @@ function(declare_port specifier result)
   set(${result}_STAMP_DIR "${prefix}/src/${target}-stamp" CACHE INTERNAL "The timestamp directory of the ${result} port")
   set(${result}_FEATURES "${features}" CACHE INTERNAL "The list of features of the ${result} port")
 
+  if(ARGV_IMMEDIATE)
+    declare_immediate_port(${ARGN})
+
+    return()
+  endif()
+
   list(TRANSFORM ARGV_BYPRODUCTS PREPEND "${prefix}/")
 
-  list(TRANSFORM ARGV_PATCHES PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
+  list(TRANSFORM ARGV_PATCHES PREPEND "${list_dir}/")
 
   list(JOIN ARGV_PATCHES "$<SEMICOLON>" patches)
 
-  list(TRANSFORM ARGV_WRAPS PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
+  list(TRANSFORM ARGV_WRAPS PREPEND "${list_dir}/")
 
   list(JOIN ARGV_WRAPS "$<SEMICOLON>" wraps)
 
-  list(TRANSFORM ARGV_OVERLAY PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
+  list(TRANSFORM ARGV_OVERLAY PREPEND "${list_dir}/")
 
   list(JOIN ARGV_OVERLAY "$<SEMICOLON>" overlay)
 
@@ -366,6 +383,127 @@ function(declare_port specifier result)
     ${target}-install
   )
 endfunction()
+
+# Builds the port while the calling project is configured, by declaring it in a
+# project of its own at the same prefix and building that. Its install is then
+# there for find_package() and the like. The project is built again on every
+# configure, which does nothing once the port is up to date.
+macro(declare_immediate_port)
+  get_property(immediate GLOBAL PROPERTY ports_immediate_targets)
+
+  foreach(dependency IN LISTS ARGV_DEPENDS)
+    if(NOT dependency IN_LIST immediate)
+      message(FATAL_ERROR "Port '${result}' is IMMEDIATE, so it can only depend on other IMMEDIATE ports, not '${dependency}'")
+    endif()
+  endforeach()
+
+  set(port_args ${ARGV})
+
+  list(REMOVE_ITEM port_args IMMEDIATE)
+
+  set(port_dir "${prefix}/immediate")
+
+  set(port_project "cmake_minimum_required(VERSION 3.25)\n\n")
+
+  string(APPEND port_project "find_package(cmake-ports REQUIRED PATHS [==[${ports_module_dir}]==] NO_DEFAULT_PATH)\n\n")
+
+  get_property(languages GLOBAL PROPERTY ENABLED_LANGUAGES)
+
+  if(NOT languages)
+    set(languages NONE)
+  endif()
+
+  list(JOIN languages " " languages)
+
+  string(APPEND port_project "project(port ${languages})\n\n")
+
+  string(APPEND port_project "set(ports_binary_dir [==[${binary_dir}]==])\n")
+  string(APPEND port_project "set(ports_list_dir [==[${list_dir}]==])\n")
+  string(APPEND port_project "set(features [==[${features}]==])\n\n")
+
+  # The dependencies are built already, so they only have to exist as targets.
+  foreach(dependency IN LISTS ARGV_DEPENDS)
+    string(APPEND port_project "add_custom_target([==[${dependency}]==])\n")
+  endforeach()
+
+  string(APPEND port_project "\ndeclare_port(\n  [==[${specifier}]==]\n  ${result}\n")
+
+  foreach(arg IN LISTS port_args)
+    string(APPEND port_project "  [==[${arg}]==]\n")
+  endforeach()
+
+  string(APPEND port_project ")\n")
+
+  # Left alone when unchanged, so that the project isn't configured again.
+  file(WRITE "${port_dir}/CMakeLists.txt.new" "${port_project}")
+  file(COPY_FILE "${port_dir}/CMakeLists.txt.new" "${port_dir}/CMakeLists.txt" ONLY_IF_DIFFERENT)
+  file(REMOVE "${port_dir}/CMakeLists.txt.new")
+
+  set(port_configure_args
+    -S "${port_dir}"
+    -B "${port_dir}/build"
+    -G ${CMAKE_GENERATOR}
+    -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+    -DCMAKE_MESSAGE_LOG_LEVEL=${CMAKE_MESSAGE_LOG_LEVEL}
+    "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+    "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+    "-Dcmake-fetch_DIR=${cmake-fetch_DIR}"
+    "-Dcmake-meson_DIR=${cmake-meson_DIR}"
+    "-Dcmake-zig_DIR=${cmake-zig_DIR}"
+  )
+
+  if(CMAKE_GENERATOR_PLATFORM)
+    list(APPEND port_configure_args -A ${CMAKE_GENERATOR_PLATFORM})
+  endif()
+
+  if(CMAKE_GENERATOR_TOOLSET)
+    list(APPEND port_configure_args -T ${CMAKE_GENERATOR_TOOLSET})
+  endif()
+
+  if(ANDROID)
+    if(DEFINED ANDROID_PLATFORM)
+      list(APPEND port_configure_args -DANDROID_PLATFORM=${ANDROID_PLATFORM})
+    endif()
+
+    if(DEFINED ANDROID_STL)
+      list(APPEND port_configure_args -DANDROID_STL=${ANDROID_STL})
+    endif()
+  endif()
+
+  message(STATUS "Building port ${result}")
+
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} ${port_configure_args}
+    OUTPUT_VARIABLE port_output
+    ERROR_VARIABLE port_output
+    RESULT_VARIABLE port_status
+  )
+
+  if(NOT port_status EQUAL 0)
+    message(FATAL_ERROR "Port '${result}' could not be configured:\n${port_output}")
+  endif()
+
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} --build "${port_dir}/build"
+    OUTPUT_VARIABLE port_output
+    ERROR_VARIABLE port_output
+    RESULT_VARIABLE port_status
+  )
+
+  if(NOT port_status EQUAL 0)
+    message(FATAL_ERROR "Port '${result}' could not be built:\n${port_output}")
+  endif()
+
+  set(port_inputs ${ARGV_PATCHES} ${ARGV_WRAPS} ${ARGV_OVERLAY})
+
+  list(TRANSFORM port_inputs PREPEND "${list_dir}/")
+
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${port_inputs})
+
+  add_custom_target(${target})
+
+  set_property(GLOBAL APPEND PROPERTY ports_immediate_targets ${target})
+endmacro()
 
 function(find_port name)
   set(multi_value_keywords
