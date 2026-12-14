@@ -14,7 +14,7 @@ exports.fixture = function fixture(name, opts, fn) {
     opts = {}
   }
 
-  const { build = true, ...testOpts } = opts
+  const { build = true, define = [], ...testOpts } = opts
 
   test(name, { timeout: 300000, ...testOpts }, async (t) => {
     const cwd = path.join(__dirname, 'fixtures', name)
@@ -23,7 +23,7 @@ exports.fixture = function fixture(name, opts, fn) {
     // leaves alone, so start from an empty build directory instead.
     fs.rmSync(path.join(cwd, 'build'), { recursive: true, force: true })
 
-    await generate(cwd)
+    await generate(cwd, define)
 
     if (build) await make.build({ cwd, build: 'build', stdio: 'inherit' })
 
@@ -31,12 +31,12 @@ exports.fixture = function fixture(name, opts, fn) {
   })
 }
 
-function generate(cwd) {
+function generate(cwd, define = []) {
   return make.generate({
     cwd,
     source: '.',
     build: 'build',
-    define: [`cmake-ports_DIR=${root}`, `CMAKE_PREFIX_PATH=${modules}`],
+    define: [`cmake-ports_DIR=${root}`, `CMAKE_PREFIX_PATH=${modules}`, ...define],
     stdio: 'inherit'
   })
 }

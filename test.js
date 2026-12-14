@@ -61,9 +61,26 @@ fixture('immediate', { build: false }, async (t, f) => {
 
 fixture('host', { build: false }, (t, f) => {
   t.is(f.readBuild('dep_host-build.txt'), 'host', 'builds a HOST port for the host')
+  t.is(f.readBuild('dep_host-toolchain.txt'), 'host', 'uses the toolchain of the host')
   t.is(f.readBuild('dep-build.txt'), 'target', 'builds the same project for the target alongside')
   t.is(f.readBuild('dep-list.txt'), '3', 'passes an argument that holds a list as one')
 })
+
+fixture(
+  'deployment-target',
+  {
+    skip: process.platform !== 'darwin',
+    define: ['CMAKE_OSX_DEPLOYMENT_TARGET=14.4']
+  },
+  (t, f) => {
+    t.is(f.read('dep', 'share/target.txt'), '14.4', 'passes the deployment target to a port')
+    t.is(
+      f.read('dep-immediate', 'share/target.txt'),
+      '14.4',
+      'passes the deployment target to an IMMEDIATE port'
+    )
+  }
+)
 
 // Every offline specifier leaves out submodules, so this fixture declares ports
 // that can't be fetched and is only configured. What the ports would clone is
