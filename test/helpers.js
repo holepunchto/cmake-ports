@@ -23,17 +23,21 @@ exports.fixture = function fixture(name, opts, fn) {
     // leaves alone, so start from an empty build directory instead.
     fs.rmSync(path.join(cwd, 'build'), { recursive: true, force: true })
 
-    await make.generate({
-      cwd,
-      source: '.',
-      build: 'build',
-      define: [`cmake-ports_DIR=${root}`, `CMAKE_PREFIX_PATH=${modules}`],
-      stdio: 'inherit'
-    })
+    await generate(cwd)
 
     if (build) await make.build({ cwd, build: 'build', stdio: 'inherit' })
 
     await fn(t, new Fixture(cwd))
+  })
+}
+
+function generate(cwd) {
+  return make.generate({
+    cwd,
+    source: '.',
+    build: 'build',
+    define: [`cmake-ports_DIR=${root}`, `CMAKE_PREFIX_PATH=${modules}`],
+    stdio: 'inherit'
   })
 }
 
@@ -42,8 +46,16 @@ class Fixture {
     this.cwd = cwd
   }
 
+  regenerate() {
+    return generate(this.cwd)
+  }
+
   rebuild() {
     return make.build({ cwd: this.cwd, build: 'build', stdio: 'inherit' })
+  }
+
+  readBuild(file) {
+    return fs.readFileSync(path.join(this.cwd, 'build', file), 'utf8')
   }
 
   // The fixtures fetch every port they build from a Git bundle named after the
