@@ -59,6 +59,12 @@ fixture('immediate', { build: false }, async (t, f) => {
   )
 })
 
+fixture('host', { build: false }, (t, f) => {
+  t.is(f.readBuild('dep_host-build.txt'), 'host', 'builds a HOST port for the host')
+  t.is(f.readBuild('dep-build.txt'), 'target', 'builds the same project for the target alongside')
+  t.is(f.readBuild('dep-list.txt'), '3', 'passes an argument that holds a list as one')
+})
+
 // Every offline specifier leaves out submodules, so this fixture declares ports
 // that can't be fetched and is only configured. What the ports would clone is
 // read from the clone scripts ExternalProject generates for them.

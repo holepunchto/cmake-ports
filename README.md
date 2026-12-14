@@ -12,7 +12,7 @@ find_package(cmake-ports REQUIRED PATHS node_modules/cmake-ports)
 
 ## API
 
-#### `declare_port(<specifier> <result> [CMAKE | MESON | AUTOTOOLS | ZIG] [IMMEDIATE] [ENTRYPOINT <script>] [SUBMODULES <ON|OFF>] [ARGS <arg...>] [BYPRODUCTS <path...>] [DEPENDS <target...>] [PATCHES <path...>] [WRAPS <path...>] [OVERLAY <path...>] [ENV <key=value...>])`
+#### `declare_port(<specifier> <result> [CMAKE | MESON | AUTOTOOLS | ZIG] [IMMEDIATE] [HOST] [ENTRYPOINT <script>] [SUBMODULES <ON|OFF>] [ARGS <arg...>] [BYPRODUCTS <path...>] [DEPENDS <target...>] [PATCHES <path...>] [WRAPS <path...>] [OVERLAY <path...>] [ENV <key=value...>])`
 
 Declare a port that fetches, builds, and installs an external project into a private prefix. A port is realized as an [`ExternalProject`](https://cmake.org/cmake/help/latest/module/ExternalProject.html) target named after the resolved package.
 
@@ -42,8 +42,9 @@ The build system is selected with one of `CMAKE` (the default), `MESON`, `AUTOTO
 The remaining options are:
 
 - `IMMEDIATE` builds and installs the port while the consuming project is configured, rather than when it is built, so that its install is there for the rest of the configure step, such as for `find_package()` with the port's prefix. The port is checked again on every configure, which does nothing once it is up to date. An `IMMEDIATE` port can only depend on other `IMMEDIATE` ports.
+- `HOST` (`CMAKE` only) builds the port for the machine that runs the build rather than for the target, such as for tools that a cross build of another port runs. It is configured without the toolchain of the target, so that CMake finds the compilers of the host. The port gets a name of its own, so that the same project can also be declared as a port for the target.
 - `ENTRYPOINT <script>` (`AUTOTOOLS` only) selects a configure script other than `./configure`. The tokens `<SOURCE_DIR>` and `<BINARY_DIR>` are substituted with the port's source and build directories. When omitted, `autoreconf` is run before the default `./configure`.
-- `ARGS <arg...>` are passed to the configure step of the selected build system, e.g. `-D<key>=<value>` for CMake and Meson, `--<flag>` for Autotools, or `-D<key>=<value>` build options for Zig.
+- `ARGS <arg...>` are passed to the configure step of the selected build system, e.g. `-D<key>=<value>` for CMake and Meson, `--<flag>` for Autotools, or `-D<key>=<value>` build options for Zig. An argument can hold a list, such as `"-D<key>=${list}"`, which is passed as one argument.
 - `BYPRODUCTS <path...>` lists the files produced by the install step, relative to `<result>_PREFIX`, so that the generator can track them as dependencies.
 - `DEPENDS <target...>` lists other targets, such as ports declared for dependencies, that must be built first.
 - `PATCHES <path...>` lists patch files, relative to the port, applied to the source before it is configured. Patches are applied with `git apply` and are tolerated if already applied.

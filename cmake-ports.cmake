@@ -20,25 +20,32 @@ macro(configure_cmake_port)
     -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
     -DCMAKE_MESSAGE_LOG_LEVEL=${CMAKE_MESSAGE_LOG_LEVEL}
     "-DCMAKE_INSTALL_PREFIX=$<PATH:CMAKE_PATH,${prefix}>"
-    "-DCMAKE_TOOLCHAIN_FILE=$<PATH:CMAKE_PATH,${CMAKE_TOOLCHAIN_FILE}>"
     "-DCMAKE_MAKE_PROGRAM=$<PATH:CMAKE_PATH,${CMAKE_MAKE_PROGRAM}>"
   )
 
-  if(ANDROID)
-    if(DEFINED ANDROID_PLATFORM)
-      list(APPEND cmake_args
-        -DANDROID_PLATFORM=${ANDROID_PLATFORM}
-      )
-    endif()
+  # A port for the host is configured without the toolchain of the target, so
+  # that CMake finds the compilers of the host instead.
+  if(NOT ARGV_HOST)
+    list(APPEND cmake_args
+      "-DCMAKE_TOOLCHAIN_FILE=$<PATH:CMAKE_PATH,${CMAKE_TOOLCHAIN_FILE}>"
+    )
 
-    if(DEFINED ANDROID_STL)
-      list(APPEND cmake_args
-        -DANDROID_STL=${ANDROID_STL}
-      )
+    if(ANDROID)
+      if(DEFINED ANDROID_PLATFORM)
+        list(APPEND cmake_args
+          -DANDROID_PLATFORM=${ANDROID_PLATFORM}
+        )
+      endif()
+
+      if(DEFINED ANDROID_STL)
+        list(APPEND cmake_args
+          -DANDROID_STL=${ANDROID_STL}
+        )
+      endif()
     endif()
   endif()
 
-  if(APPLE)
+  if((APPLE AND NOT ARGV_HOST) OR (CMAKE_HOST_APPLE AND ARGV_HOST))
     list(APPEND cmake_args
       -DCMAKE_MACOSX_BUNDLE=OFF
     )
@@ -237,6 +244,7 @@ function(declare_port specifier result)
     AUTOTOOLS
     ZIG
     IMMEDIATE
+    HOST
   )
 
   set(one_value_keywords
@@ -259,6 +267,15 @@ function(declare_port specifier result)
   )
 
   parse_fetch_specifier(${specifier} target args)
+
+  if(ARGV_HOST)
+    if(ARGV_MESON OR ARGV_AUTOTOOLS OR ARGV_ZIG)
+      message(FATAL_ERROR "Port '${result}' is a HOST port, which only CMake ports can be")
+    endif()
+
+    # The same project can also be a port for the target.
+    string(APPEND target "-host")
+  endif()
 
   # Keep the timestamps an archive was released with. CMP0135 stamps extracted
   # files with the time of extraction instead, which leaves their order down to
@@ -299,7 +316,23 @@ function(declare_port specifier result)
   set(${result}_FEATURES "${features}" CACHE INTERNAL "The list of features of the ${result} port")
 
   if(ARGV_IMMEDIATE)
-    declare_immediate_port(${ARGN})
+    # Read one at a time, as expanding ARGN would split an argument that holds
+    # a list.
+    set(port_args)
+
+    if(ARGC GREATER 2)
+      math(EXPR last "${ARGC} - 1")
+
+      foreach(i RANGE 2 ${last})
+        if(NOT ARGV${i} STREQUAL "IMMEDIATE")
+          string(REPLACE ";" "\\;" arg "${ARGV${i}}")
+
+          list(APPEND port_args "${arg}")
+        endif()
+      endforeach()
+    endif()
+
+    declare_immediate_port()
 
     return()
   endif()
@@ -320,6 +353,20 @@ function(declare_port specifier result)
 
   set(env ${ARGV_ENV})
 
+  # An argument can hold a list, which would otherwise be split into several
+  # arguments on the way to the command that configures the port.
+  set(list_separator "<ports-list-separator>")
+
+  set(port_args)
+
+  foreach(arg IN LISTS ARGV_ARGS)
+    string(REPLACE ";" "${list_separator}" arg "${arg}")
+
+    list(APPEND port_args "${arg}")
+  endforeach()
+
+  set(ARGV_ARGS ${port_args})
+
   if(ARGV_MESON)
     configure_meson_port()
   elseif(ARGV_AUTOTOOLS)
@@ -334,6 +381,7 @@ function(declare_port specifier result)
     ${target}
     ${args}
     PREFIX "${prefix}"
+    LIST_SEPARATOR "${list_separator}"
     PATCH_COMMAND ${CMAKE_COMMAND} -DPATCHES=${patches} -P "${ports_module_dir}/patch.cmake"
     STEP_TARGETS install
     INSTALL_BYPRODUCTS ${ARGV_BYPRODUCTS}
@@ -396,10 +444,6 @@ macro(declare_immediate_port)
       message(FATAL_ERROR "Port '${result}' is IMMEDIATE, so it can only depend on other IMMEDIATE ports, not '${dependency}'")
     endif()
   endforeach()
-
-  set(port_args ${ARGV})
-
-  list(REMOVE_ITEM port_args IMMEDIATE)
 
   set(port_dir "${prefix}/immediate")
 
