@@ -23,9 +23,16 @@ macro(configure_cmake_port)
     "-DCMAKE_MAKE_PROGRAM=$<PATH:CMAKE_PATH,${CMAKE_MAKE_PROGRAM}>"
   )
 
-  # A port for the host is configured without the toolchain of the target, so
-  # that CMake finds the compilers of the host instead.
-  if(NOT ARGV_HOST)
+  # A port for the host is configured with the toolchain of the host, if the
+  # project gives one, and otherwise without a toolchain, so that CMake finds
+  # the compilers of the host instead.
+  if(ARGV_HOST)
+    if(CMAKE_HOST_TOOLCHAIN_FILE)
+      list(APPEND cmake_args
+        "-DCMAKE_TOOLCHAIN_FILE=$<PATH:CMAKE_PATH,${CMAKE_HOST_TOOLCHAIN_FILE}>"
+      )
+    endif()
+  else()
     list(APPEND cmake_args
       "-DCMAKE_TOOLCHAIN_FILE=$<PATH:CMAKE_PATH,${CMAKE_TOOLCHAIN_FILE}>"
     )
@@ -42,6 +49,12 @@ macro(configure_cmake_port)
           -DANDROID_STL=${ANDROID_STL}
         )
       endif()
+    endif()
+
+    if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+      list(APPEND cmake_args
+        -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
+      )
     endif()
   endif()
 
@@ -496,6 +509,10 @@ macro(declare_immediate_port)
     "-Dcmake-zig_DIR=${cmake-zig_DIR}"
   )
 
+  if(CMAKE_HOST_TOOLCHAIN_FILE)
+    list(APPEND port_configure_args "-DCMAKE_HOST_TOOLCHAIN_FILE=${CMAKE_HOST_TOOLCHAIN_FILE}")
+  endif()
+
   if(CMAKE_GENERATOR_PLATFORM)
     list(APPEND port_configure_args -A ${CMAKE_GENERATOR_PLATFORM})
   endif()
@@ -512,6 +529,10 @@ macro(declare_immediate_port)
     if(DEFINED ANDROID_STL)
       list(APPEND port_configure_args -DANDROID_STL=${ANDROID_STL})
     endif()
+  endif()
+
+  if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
+    list(APPEND port_configure_args -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
   endif()
 
   message(STATUS "Building port ${result}")
