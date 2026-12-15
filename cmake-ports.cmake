@@ -390,6 +390,22 @@ function(declare_port specifier result)
     configure_cmake_port()
   endif()
 
+  # With verbose logging, the output of each step goes to the terminal as it
+  # happens instead of to a log file.
+  cmake_language(GET_MESSAGE_LOG_LEVEL log_level)
+
+  if(log_level MATCHES "^(VERBOSE|DEBUG|TRACE)$")
+    set(log OFF)
+  else()
+    set(log ON)
+  endif()
+
+  if(log)
+    set(terminal OFF)
+  else()
+    set(terminal ON)
+  endif()
+
   ExternalProject_Add(
     ${target}
     ${args}
@@ -400,13 +416,18 @@ function(declare_port specifier result)
     INSTALL_BYPRODUCTS ${ARGV_BYPRODUCTS}
     DEPENDS ${ARGV_DEPENDS}
     UPDATE_DISCONNECTED ON
-    LOG_DOWNLOAD ON
-    LOG_UPDATE ON
-    LOG_CONFIGURE ON
-    LOG_BUILD ON
-    LOG_INSTALL ON
+    LOG_DOWNLOAD ${log}
+    LOG_UPDATE ${log}
+    LOG_CONFIGURE ${log}
+    LOG_BUILD ${log}
+    LOG_INSTALL ${log}
     LOG_MERGED_STDOUTERR ON
     LOG_OUTPUT_ON_FAILURE ON
+    USES_TERMINAL_DOWNLOAD ${terminal}
+    USES_TERMINAL_UPDATE ${terminal}
+    USES_TERMINAL_CONFIGURE ${terminal}
+    USES_TERMINAL_BUILD ${terminal}
+    USES_TERMINAL_INSTALL ${terminal}
   )
 
   if(ARGV_WRAPS)
@@ -496,12 +517,14 @@ macro(declare_immediate_port)
   file(COPY_FILE "${port_dir}/CMakeLists.txt.new" "${port_dir}/CMakeLists.txt" ONLY_IF_DIFFERENT)
   file(REMOVE "${port_dir}/CMakeLists.txt.new")
 
+  cmake_language(GET_MESSAGE_LOG_LEVEL log_level)
+
   set(port_configure_args
     -S "${port_dir}"
     -B "${port_dir}/build"
     -G ${CMAKE_GENERATOR}
     -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-    -DCMAKE_MESSAGE_LOG_LEVEL=${CMAKE_MESSAGE_LOG_LEVEL}
+    -DCMAKE_MESSAGE_LOG_LEVEL=${log_level}
     "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
     "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
     "-Dcmake-fetch_DIR=${cmake-fetch_DIR}"
@@ -548,15 +571,15 @@ macro(declare_immediate_port)
     message(FATAL_ERROR "Port '${result}' could not be configured:\n${port_output}")
   endif()
 
+  # The output of the build is shown as it happens, so that the progress of a
+  # long build can be followed.
   execute_process(
     COMMAND ${CMAKE_COMMAND} --build "${port_dir}/build"
-    OUTPUT_VARIABLE port_output
-    ERROR_VARIABLE port_output
     RESULT_VARIABLE port_status
   )
 
   if(NOT port_status EQUAL 0)
-    message(FATAL_ERROR "Port '${result}' could not be built:\n${port_output}")
+    message(FATAL_ERROR "Port '${result}' could not be built")
   endif()
 
   set(port_inputs ${ARGV_PATCHES} ${ARGV_WRAPS} ${ARGV_OVERLAY})
